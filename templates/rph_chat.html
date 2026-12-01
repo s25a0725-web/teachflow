@@ -1,0 +1,463 @@
+{% extends "base.html" %}
+{% block title %}RPH AI Assistant · {{ brand_name }}{% endblock %}
+{% block head %}
+<style>
+.rphc { display: grid; grid-template-columns: 230px 1fr 320px; gap: 14px; height: calc(100vh - 120px); min-height: 560px; }
+.rphc-panel { border: 1px solid var(--border); border-radius: 14px; background: rgba(255,255,255,0.03); display: flex; flex-direction: column; overflow: hidden; }
+.rphc-head { padding: 12px 14px; border-bottom: 1px solid var(--border); font-weight: 700; font-size: 0.9rem; color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rphc-head .btn { margin: 0; }
+/* AI profile */
+.rphc-ai { display: flex; align-items: center; gap: 8px; }
+.rphc-avatar { width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg,#873BFF,#167BFF); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.85rem; flex-shrink: 0; }
+/* Left panel */
+.rphc-left { overflow-y: auto; }
+.rphc-chat-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 9px 12px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 0.82rem; color: var(--text); }
+.rphc-chat-item:hover { background: rgba(255,255,255,0.05); }
+.rphc-chat-item.active { background: rgba(135,59,255,0.14); color: #fff; }
+.rphc-chat-item .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rphc-chat-item .del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.9rem; }
+.rphc-chat-item .del:hover { color: #F04452; }
+/* Saved docs */
+.rphc-saved-head { padding: 10px 14px 6px; font-size: 0.72rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid var(--border); }
+.rphc-saved-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 0.8rem; color: var(--text); }
+.rphc-saved-item .st { flex: 1; overflow: hidden; }
+.rphc-saved-item .st .ss { font-size: 0.68rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rphc-saved-item .sa { display: flex; gap: 4px; }
+.rphc-saved-item .sa button { background: none; border: 1px solid var(--border); color: var(--muted); cursor: pointer; font-size: 0.75rem; width: 24px; height: 24px; border-radius: 6px; }
+.rphc-saved-item .sa button:hover { color: #fff; border-color: var(--accent); }
+/* Center chat */
+.rphc-chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.rphc-msg { max-width: 88%; padding: 10px 13px; border-radius: 12px; font-size: 0.85rem; line-height: 1.5; white-space: pre-wrap; }
+.rphc-msg.user { align-self: flex-end; background: linear-gradient(135deg, #873BFF, #167BFF); color: #fff; }
+.rphc-msg.ai { align-self: flex-start; background: rgba(255,255,255,0.07); color: var(--text); }
+.rphc-img { max-width: 160px; max-height: 120px; border-radius: 8px; margin-top: 6px; display: block; }
+.rphc-suggest { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 14px 10px; }
+.rphc-suggest button { background: rgba(255,255,255,0.05); border: 1px solid var(--border); color: var(--muted); font-size: 0.75rem; padding: 6px 11px; border-radius: 18px; cursor: pointer; }
+.rphc-suggest button:hover { color: #fff; border-color: var(--accent); }
+.rphc-input { border-top: 1px solid var(--border); padding: 12px; display: flex; gap: 8px; align-items: flex-end; }
+.rphc-input textarea { flex: 1; resize: none; min-height: 42px; max-height: 120px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: rgba(0,0,0,0.28); color: var(--text); font-family: inherit; font-size: 0.88rem; }
+.rphc-input textarea:focus { outline: none; border-color: var(--accent); }
+.rphc-input .icobtn { background: none; border: 1px solid var(--border); color: var(--muted); width: 42px; height: 42px; border-radius: 10px; cursor: pointer; font-size: 1.1rem; flex-shrink: 0; }
+.rphc-input .icobtn:hover { color: #fff; border-color: var(--accent); }
+.rphc-input .send { background: linear-gradient(135deg,#873BFF,#167BFF); border: none; color: #fff; }
+.rphc-typing { color: var(--muted); font-size: 0.78rem; }
+/* typing dots */
+.rphc-dots { display: inline-flex; align-items: center; gap: 3px; }
+.rphc-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: rphcBlink 1.2s infinite; }
+.rphc-dots span:nth-child(2) { animation-delay: .2s; }
+.rphc-dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes rphcBlink { 0%,80%,100% { opacity:.2 } 40% { opacity:1 } }
+/* Right panel — live editor */
+.rphc-right { overflow-y: auto; }
+.rphc-nav { padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--border); }
+.rphc-nav button { background: none; border: 1px solid var(--border); color: var(--muted); font-size: 0.72rem; padding: 4px 9px; border-radius: 7px; cursor: pointer; }
+.rphc-nav button:hover { color: #fff; }
+.rphc-editor { padding: 12px; }
+.rphc-sec { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; margin-bottom: 10px; background: rgba(255,255,255,0.02); }
+.rphc-sec h4 { margin: 0 0 6px; font-size: 0.78rem; color: #c7d2fe; font-weight: 700; }
+.rphc-sec input, .rphc-sec textarea { width: 100%; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--border); background: rgba(0,0,0,0.28); color: var(--text); font-size: 0.8rem; font-family: inherit; resize: vertical; }
+.rphc-sec input:focus, .rphc-sec textarea:focus { outline: none; border-color: var(--accent); }
+.rphc-sec textarea { min-height: 46px; }
+.rphc-step { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; }
+.rphc-step-head { display: grid; grid-template-columns: 70px 70px 1fr; gap: 5px; }
+.rphc-empty { color: var(--muted); font-size: 0.8rem; text-align: center; padding: 30px 14px; }
+.rphc-tools { padding: 12px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 8px; }
+/* QC bar */
+.rphc-qc { padding: 8px 12px; font-size: 0.72rem; border-bottom: 1px solid var(--border); color: var(--muted); display: none; }
+.rphc-qc.show { display: block; }
+.rphc-qc .ok { color: #34d399; font-weight: 700; }
+.rphc-qc .warn { color: #fbbf24; font-weight: 700; }
+/* Mobile tabs */
+.rphc-tabs { display: none; }
+.rphc-tabs button { flex: 1; background: rgba(255,255,255,0.05); border: 1px solid var(--border); color: var(--muted); padding: 8px; border-radius: 8px; cursor: pointer; font-size: 0.8rem; }
+.rphc-tabs button.active { color: #fff; border-color: var(--accent); background: rgba(135,59,255,0.14); }
+@media (max-width: 1100px) { .rphc { grid-template-columns: 200px 1fr; } .rphc-right { grid-column: 1/-1; } }
+@media (max-width: 760px) {
+  .rphc { grid-template-columns: 1fr; height: auto; }
+  .rphc-left, .rphc-right { max-height: none; }
+  .rphc-tabs { display: flex; gap: 8px; padding: 10px 12px 0; }
+  .rphc.mobile-preview .rphc-left, .rphc.mobile-preview .rphc-center { display: none; }
+  .rphc.mobile-chat .rphc-right { display: none; }
+}
+</style>
+{% endblock %}
+{% block content %}
+<div class="rphc mobile-chat" id="rphcRoot">
+  <div class="rphc-tabs">
+    <button id="tabChat" class="active">{{ t('rph_tab_chat', lang) }}</button>
+    <button id="tabPreview">{{ t('rph_tab_preview', lang) }}</button>
+  </div>
+
+  <!-- LEFT: history -->
+  <div class="rphc-panel rphc-left">
+    <div class="rphc-head"><span>{{ t('rph_my_rph', lang) }}</span>
+      <span style="display:flex;gap:6px">
+        <button class="btn small" id="clearAll">{{ t('rph_clear_all', lang) }}</button>
+        <button class="btn small" id="newChat">+ {{ t('rph_new_chat', lang) }}</button>
+      </span>
+    </div>
+    <div id="chatList">
+      {% for c in chats %}
+      <div class="rphc-chat-item" data-id="{{ c.id }}"><span class="t">{{ c.title }}</span><button class="del" data-id="{{ c.id }}">✕</button></div>
+      {% else %}
+      <div class="rphc-empty">{{ t('rph_no_chats', lang) }}</div>
+      {% endfor %}
+    </div>
+    <div class="rphc-saved-head">{{ t('rph_saved_docs', lang) }}</div>
+    <div id="savedList"></div>
+  </div>
+
+  <!-- CENTRE: chat -->
+  <div class="rphc-panel rphc-center">
+    <div class="rphc-head">
+      <div class="rphc-ai"><span class="rphc-avatar">✦</span><span>{{ t('rph_ai_assistant', lang) }}</span>{% if not vision %}<span class="rphc-typing"> {{ t('rph_vision_none', lang) }}</span>{% endif %}</div>
+    </div>
+    <div class="rphc-chat" id="chatBox">
+      <div class="rphc-empty" id="chatEmpty">{{ t('rph_empty_chat', lang) }}</div>
+    </div>
+    <div class="rphc-suggest" id="suggests">
+      <button data-p="{{ t('rph_suggest_1', lang) }}">{{ t('rph_suggest_1', lang) }}</button>
+      <button data-p="{{ t('rph_suggest_2', lang) }}">{{ t('rph_suggest_2', lang) }}</button>
+      <button data-p="{{ t('rph_suggest_3', lang) }}">{{ t('rph_suggest_3', lang) }}</button>
+      <button data-p="{{ t('rph_suggest_4', lang) }}">{{ t('rph_suggest_4', lang) }}</button>
+      <button data-p="{{ t('rph_suggest_5', lang) }}">{{ t('rph_suggest_5', lang) }}</button>
+    </div>
+    <div class="rphc-input">
+      <label class="icobtn" style="position:relative;cursor:pointer" title="{{ t('rph_upload_image', lang) }}">📷<input type="file" id="imgInput" accept="image/jpeg,image/png,image/webp,.pdf,.docx,.txt" multiple style="position:absolute;opacity:0;inset:0;cursor:pointer"></label>
+      <textarea id="msgInput" placeholder="{{ t('rph_input_placeholder', lang) }}" rows="1"></textarea>
+      <button class="icobtn send" id="sendBtn">➤</button>
+    </div>
+    <div style="padding:0 14px 8px;min-height:18px"><span class="rphc-typing" id="status"></span></div>
+  </div>
+
+  <!-- RIGHT: live editor -->
+  <div class="rphc-panel rphc-right">
+    <div class="rphc-head">{{ t('rph_preview', lang) }}</div>
+    <div id="qcBar" class="rphc-qc"></div>
+    <div class="rphc-nav" id="rphNav"></div>
+    <div class="rphc-editor" id="rphEditor">
+      <div class="rphc-empty">{{ t('rph_empty_editor', lang) }}</div>
+    </div>
+    <div class="rphc-tools">
+      <button class="btn small" id="pdfBtn">⬇ PDF</button>
+      <button class="btn small" id="docxBtn">⬇ Word</button>
+      <button class="btn small" id="printBtn">🖨 {{ t('rph_print', lang) }}</button>
+      <button class="btn small" id="saveBtn">💾 {{ t('save', lang) }}</button>
+      <button class="btn small" id="renameBtn">✏️ {{ t('rph_rename', lang) }}</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var SECTIONS = {{ sections_json | safe }};
+  var META = {{ meta_json | safe }};
+  var TEACHER = {{ teacher_json | safe }};
+  var S = {
+    deleteConfirm: {{ t('rph_delete_confirm', lang) | tojson }},
+    clearConfirm: {{ t('rph_clear_confirm', lang) | tojson }},
+    saved: {{ t('rph_saved', lang) | tojson }},
+    imgUploaded: {{ t('rph_img_uploaded', lang) | tojson }},
+    netError: {{ t('rph_net_error', lang) | tojson }},
+    dlFailed: {{ t('rph_dl_failed', lang) | tojson }},
+    generateFirst: {{ t('rph_generate_first', lang) | tojson }},
+    renamePrompt: {{ t('rph_rename_prompt', lang) | tojson }},
+    imgNoVision: {{ t('rph_img_no_vision', lang) | tojson }},
+    docIndexed: {{ t('rph_doc_indexed', lang) | tojson }},
+    noSaved: {{ t('rph_no_saved', lang) | tojson }},
+    stDraft: {{ t('rph_status_draft', lang) | tojson }},
+    stSubmitted: {{ t('rph_status_submitted', lang) | tojson }},
+    stApproved: {{ t('rph_status_approved', lang) | tojson }},
+    stRejected: {{ t('rph_status_rejected', lang) | tojson }}
+  };
+  var IS_ADMIN = {{ is_admin | tojson }};
+  var chatId = null;
+  var rph = {};
+  var history = [];
+
+  function $(id){ return document.getElementById(id); }
+  function toast(m, err){ var t=document.createElement('div'); t.className='ai-toast'+(err?' err':''); t.textContent=m; t.style.display='block'; document.body.appendChild(t); setTimeout(function(){t.remove();},2600); }
+  function post(url, body){ return fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{}) }).then(function(r){ return r.json(); }); }
+
+  function addMsg(role, text, imgUrl){
+    $('chatEmpty').style.display = 'none';
+    var d = document.createElement('div');
+    d.className = 'rphc-msg ' + role;
+    if (imgUrl) { var im = document.createElement('img'); im.src = imgUrl; im.className='rphc-img'; d.appendChild(im); }
+    var s = document.createElement('span'); s.textContent = text; d.appendChild(s);
+    $('chatBox').appendChild(d);
+    $('chatBox').scrollTop = $('chatBox').scrollHeight;
+    return d;
+  }
+  function typewrite(el, text){
+    var i = 0; el.textContent = '';
+    var span = document.createElement('span'); el.appendChild(span);
+    var timer = setInterval(function(){
+      if (i < text.length){ span.textContent += text[i++]; $('chatBox').scrollTop = $('chatBox').scrollHeight; }
+      else clearInterval(timer);
+    }, 12);
+  }
+  function setTyping(on){
+    var st = $('status');
+    if (on) st.innerHTML = '<span class="rphc-dots"><span></span><span></span><span></span></span>';
+    else st.innerHTML = '';
+  }
+  function showQC(q){
+    var bar = $('qcBar');
+    if (!q || !q.total){ bar.className = 'rphc-qc'; bar.innerHTML = ''; return; }
+    bar.className = 'rphc-qc show';
+    var html = '<span class="ok">✓ ' + q.passed + '/' + q.total + '</span>';
+    if (q.warnings && q.warnings.length) html += ' <span class="warn">⚠ ' + q.warnings.length + '</span>';
+    bar.innerHTML = html;
+    if (q.warnings && q.warnings.length) bar.title = q.warnings.join('\n');
+  }
+
+  // ---- live editor ----
+  function renderEditor(){
+    var nav = $('rphNav'); nav.innerHTML = '';
+    META.forEach(function(m){ var b=document.createElement('button'); b.textContent=m[1]; b.onclick=function(){ scrollToSec(m[0]); }; nav.appendChild(b); });
+    SECTIONS.forEach(function(s){ var b=document.createElement('button'); b.textContent=s[1]; b.onclick=function(){ scrollToSec(s[0]); }; nav.appendChild(b); });
+
+    var ed = $('rphEditor'); ed.innerHTML = '';
+    META.forEach(function(m){
+      var sec = document.createElement('div'); sec.className='rphc-sec'; sec.id = 'sec-'+m[0];
+      sec.innerHTML = '<h4>'+m[1]+'</h4><input id="ed-'+m[0]+'" value="'+esc(rph[m[0]]||'')+'">';
+      ed.appendChild(sec);
+    });
+    SECTIONS.forEach(function(s){
+      var key = s[0], kind = s[2];
+      var sec = document.createElement('div'); sec.className='rphc-sec'; sec.id = 'sec-'+key;
+      var h = '<h4>'+s[1]+'</h4>';
+      if (kind === 'list'){
+        h += '<textarea id="ed-'+key+'" data-list="1">' + esc((rph[key]||[]).map(function(x,i){ return (i+1)+'. '+x; }).join('\n')) + '</textarea>';
+      } else if (kind === 'steps'){
+        h += '<div id="steps-'+key+'"></div>';
+      } else {
+        h += '<textarea id="ed-'+key+'">' + esc(rph[key]||'') + '</textarea>';
+      }
+      sec.innerHTML = h;
+      ed.appendChild(sec);
+      if (kind === 'steps') renderSteps(key);
+    });
+    attachEditorListeners();
+  }
+  function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function renderSteps(key){
+    var box = $('steps-'+key); box.innerHTML='';
+    var steps = rph[key] || [];
+    steps.forEach(function(s, i){
+      var d = document.createElement('div'); d.className='rphc-step';
+      d.innerHTML = '<div class="rphc-step-head"><input data-step="step" value="'+esc(s.step)+'" placeholder="Langkah"><input data-step="time" value="'+esc(s.time)+'" placeholder="Masa"></div>' +
+        '<textarea data-step="teacher" placeholder="Guru">'+esc(s.teacher)+'</textarea>' +
+        '<textarea data-step="student" placeholder="Murid">'+esc(s.student)+'</textarea>' +
+        '<textarea data-step="detail" placeholder="Aktiviti">'+esc(s.detail)+'</textarea>';
+      box.appendChild(d);
+    });
+  }
+  function scrollToSec(k){ var el = $('sec-'+k); if (el) el.scrollIntoView({behavior:'smooth', block:'start'}); }
+  function attachEditorListeners(){
+    META.forEach(function(m){ var el=$('ed-'+m[0]); if(!el) return; el.oninput=function(){ rph[m[0]]=el.value; }; });
+    SECTIONS.forEach(function(s){
+      var key=s[0], kind=s[2];
+      if (kind==='steps'){ var box=$('steps-'+key); box.addEventListener('input', function(){ collectSteps(key); }); return; }
+      var el=$('ed-'+key); if(!el) return;
+      el.oninput=function(){
+        if (el.getAttribute('data-list')){ rph[key]=el.value.split('\n').map(function(x){return x.replace(/^\s*\d+\.\s*/,'').trim();}).filter(Boolean); }
+        else rph[key]=el.value;
+      };
+    });
+  }
+  function collectSteps(key){
+    var out = [];
+    document.querySelectorAll('#steps-'+key+' .rphc-step').forEach(function(d){
+      out.push({ step: d.querySelector('[data-step=step]').value, time: d.querySelector('[data-step=time]').value,
+                 teacher: d.querySelector('[data-step=teacher]').value, student: d.querySelector('[data-step=student]').value,
+                 detail: d.querySelector('[data-step=detail]').value });
+    });
+    rph[key] = out;
+  }
+  function syncFromEditor(){
+    META.forEach(function(m){ var el=$('ed-'+m[0]); if(el) rph[m[0]]=el.value; });
+    SECTIONS.forEach(function(s){ if(s[2]==='steps'){ collectSteps(s[0]); } else { var el=$('ed-'+s[0]); if(el){ if(el.getAttribute('data-list')) rph[s[0]]=el.value.split('\n').map(function(x){return x.replace(/^\s*\d+\.\s*/,'').trim();}).filter(Boolean); else rph[s[0]]=el.value; } } });
+  }
+  function setRph(newRph){
+    rph = newRph || {};
+    if (!rph.school) rph.school = TEACHER.school || '';
+    if (!rph.teacher) rph.teacher = TEACHER.name || '';
+    renderEditor();
+  }
+
+  // ---- chat ----
+  function openChat(id){
+    chatId = id;
+    document.querySelectorAll('.rphc-chat-item').forEach(function(x){ x.classList.toggle('active', x.getAttribute('data-id')==String(id)); });
+    fetch('/rph/chat/'+id).then(function(r){ return r.json(); }).then(function(j){
+      if (j.error) return;
+      history = j.messages || [];
+      setRph(j.rph || {});
+      $('chatBox').innerHTML = '';
+      history.forEach(function(m){ addMsg(m.role, m.content); });
+      if (!history.length) $('chatEmpty').style.display = 'block';
+    });
+  }
+
+  $('newChat').onclick = function(){
+    post('/rph/chat/new').then(function(j){ if(j.id){ loadChatList(); openChat(j.id); } });
+  };
+  $('clearAll').onclick = function(){
+    if (!confirm(S.clearConfirm)) return;
+    post('/rph/chat/clear').then(function(){
+      chatId = null; setRph({}); $('chatBox').innerHTML = '';
+      $('chatEmpty').style.display = 'block';
+      loadChatList();
+    });
+  };
+  $('chatList').addEventListener('click', function(e){
+    var del = e.target.closest('.del');
+    if (del){ if(confirm(S.deleteConfirm)){ post('/rph/chat/'+del.getAttribute('data-id')+'/delete').then(function(){ loadChatList(); if(chatId==del.getAttribute('data-id')){ chatId=null; setRph({}); $('chatBox').innerHTML=''; $('chatEmpty').style.display='block'; } }); } return; }
+    var item = e.target.closest('.rphc-chat-item');
+    if (item) openChat(item.getAttribute('data-id'));
+  });
+  function loadChatList(){
+    fetch('/rph/').then(function(r){ return r.text(); }).then(function(html){
+      // simple: reload the list via the initial chats (fallback: refresh page marker)
+      location.reload();
+    });
+  }
+
+  $('sendBtn').onclick = send;
+  $('msgInput').addEventListener('keydown', function(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
+  function send(){
+    var msg = $('msgInput').value.trim();
+    var notes = pendingNotes || '';
+    if (!msg && !notes) return;
+    if (!chatId){ return post('/rph/chat/new').then(function(j){ chatId=j.id; return doSend(msg, notes); }); }
+    doSend(msg, notes);
+  }
+  function doSend(msg, notes){
+    addMsg('user', msg || S.imgUploaded);
+    if (pendingImg) { addMsg('user', '', pendingImg); }
+    $('msgInput').value = '';
+    pendingNotes = ''; pendingImg = null;
+    setTyping(true);
+    $('sendBtn').disabled = true;
+    post('/rph/chat/'+chatId+'/send', { message: msg, image_notes: notes }).then(function(j){
+      setTyping(false); $('sendBtn').disabled = false;
+      if (j.error){ toast(j.error, true); return; }
+      var d = addMsg('ai', '');
+      typewrite(d.querySelector('span'), j.reply || '');
+      if (j.rph) setRph(j.rph);
+      if (j.quality) showQC(j.quality);
+    }).catch(function(){ setTyping(false); $('sendBtn').disabled=false; toast(S.netError, true); });
+  }
+
+  // suggestions
+  $('suggests').addEventListener('click', function(e){ var b=e.target.closest('button'); if(b){ $('msgInput').value=b.getAttribute('data-p'); send(); } });
+
+  // image upload
+  var pendingNotes = '', pendingImg = null;
+  $('imgInput').addEventListener('change', function(){
+    var files = $('imgInput').files; if(!files.length) return;
+    for (var i=0;i<files.length;i++){
+      var fd = new FormData(); fd.append('file', files[i]);
+      fetch('/rph/chat/upload', { method:'POST', body: fd }).then(function(r){ return r.json(); }).then(function(j){
+        if (j.doc) { toast(S.docIndexed + ' (' + j.indexed + ')'); pendingNotes += (pendingNotes?'\n\n':'') + S.docIndexed + ' [' + j.name + ']'; return; }
+        if (j.url) pendingImg = j.url;
+        if (j.vision && j.notes) pendingNotes += (pendingNotes?'\n\n':'') + j.notes;
+        else if (j.url && !j.vision) { pendingNotes += (pendingNotes?'\n\n':'') + S.imgNoVision; }
+      });
+    }
+    $('imgInput').value = '';
+  });
+
+  // export tools
+  function dl(fmt){
+    syncFromEditor();
+    fetch('/rph/export', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ rph: rph, format: fmt }) })
+      .then(function(r){ if(!r.ok) throw 0; return r.blob(); })
+      .then(function(b){ var a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='RPH.'+(fmt==='pdf'?'pdf':'docx'); document.body.appendChild(a); a.click(); a.remove(); })
+      .catch(function(){ toast(S.dlFailed, true); });
+  }
+  $('pdfBtn').onclick=function(){ dl('pdf'); };
+  $('docxBtn').onclick=function(){ dl('docx'); };
+  $('printBtn').onclick=function(){ syncFromEditor(); var w=window.open(); w.document.write('<pre>'+esc(JSON.stringify(rph,null,2))+'</pre>'); w.print(); };
+  $('saveBtn').onclick=function(){
+    if(!chatId){ toast(S.generateFirst, true); return; }
+    syncFromEditor();
+    post('/rph/chat/'+chatId+'/save', { rph: rph }).then(function(j){ if(j.ok){ toast(S.saved); loadSavedDocs(); } });
+  };
+  $('renameBtn').onclick=function(){
+    if(!chatId) return;
+    var t = prompt(S.renamePrompt, rph.topic || 'RPH');
+    if (t) post('/rph/chat/'+chatId+'/rename', { title: t }).then(function(){ loadChatList(); });
+  };
+
+  // saved documents
+  var STATUS_LABEL = {draft: S.stDraft, submitted: S.stSubmitted, approved: S.stApproved, rejected: S.stRejected};
+  function loadSavedDocs(){
+    fetch('/rph/documents').then(function(r){ return r.json(); }).then(function(j){
+      var box = $('savedList'); box.innerHTML = '';
+      var docs = j.documents || [];
+      if (!docs.length){ box.innerHTML = '<div class="rphc-empty">'+S.noSaved+'</div>'; return; }
+      docs.forEach(function(d){
+        var item = document.createElement('div'); item.className = 'rphc-saved-item';
+        var t = document.createElement('div'); t.className = 'st';
+        var title = document.createElement('div'); title.textContent = d.title;
+        var sub = document.createElement('div'); sub.className = 'ss';
+        sub.textContent = (d.subject||'') + (d.class_name ? ' · '+d.class_name : '') + ' · ' + (STATUS_LABEL[d.status] || d.status || S.stDraft);
+        t.appendChild(title); t.appendChild(sub);
+        var act = document.createElement('div'); act.className = 'sa';
+        var res = document.createElement('button'); res.textContent = '↻'; res.onclick = function(){ resumeDoc(d.id); };
+        var sgn = document.createElement('button'); sgn.textContent = '✎'; sgn.onclick = function(){ signDoc(d.id); };
+        var subb = document.createElement('button'); subb.textContent = '→'; subb.onclick = function(){ submitDoc(d.id); };
+        var pdf = document.createElement('button'); pdf.textContent = '⬇'; pdf.onclick = function(){ dlDoc(d.id, 'pdf'); };
+        var del = document.createElement('button'); del.textContent = '🗑'; del.onclick = function(){ delDoc(d.id); };
+        act.appendChild(res); act.appendChild(sgn); act.appendChild(subb); act.appendChild(pdf);
+        if (IS_ADMIN){
+          var app = document.createElement('button'); app.textContent = '✓'; app.onclick = function(){ approveDoc(d.id); };
+          var rej = document.createElement('button'); rej.textContent = '✕'; rej.onclick = function(){ rejectDoc(d.id); };
+          act.appendChild(app); act.appendChild(rej);
+        }
+        act.appendChild(del);
+        item.appendChild(t); item.appendChild(act);
+        box.appendChild(item);
+      });
+    });
+  }
+  function signDoc(id){ post('/rph/document/'+id+'/sign', { type:'typed' }).then(function(j){ if(j.ok) loadSavedDocs(); }); }
+  function submitDoc(id){ post('/rph/document/'+id+'/submit').then(function(j){ if(j.ok) loadSavedDocs(); }); }
+  function approveDoc(id){ post('/rph/document/'+id+'/approve', { type:'typed' }).then(function(j){ if(j.ok) loadSavedDocs(); }); }
+  function rejectDoc(id){ post('/rph/document/'+id+'/reject').then(function(j){ if(j.ok) loadSavedDocs(); }); }
+  function resumeDoc(id){
+    post('/rph/document/'+id+'/resume').then(function(j){ if(j.id){ loadChatList(); openChat(j.id); } });
+  }
+  function delDoc(id){
+    if (!confirm(S.deleteConfirm)) return;
+    post('/rph/document/'+id+'/delete').then(function(){ loadSavedDocs(); });
+  }
+  function dlDoc(id, fmt){
+    fetch('/rph/document/'+id+'/export', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({format: fmt}) })
+      .then(function(r){ if(!r.ok) throw 0; return r.blob(); })
+      .then(function(b){ var a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='RPH.'+(fmt==='pdf'?'pdf':'docx'); document.body.appendChild(a); a.click(); a.remove(); })
+      .catch(function(){ toast(S.dlFailed, true); });
+  }
+
+  // mobile chat/preview toggle
+  $('tabChat').onclick = function(){ setTab('chat'); };
+  $('tabPreview').onclick = function(){ setTab('preview'); };
+  function setTab(which){
+    $('rphcRoot').className = 'rphc mobile-' + which;
+    $('tabChat').classList.toggle('active', which==='chat');
+    $('tabPreview').classList.toggle('active', which==='preview');
+  }
+
+  loadSavedDocs();
+
+  // open most recent chat on load if any
+  var first = document.querySelector('.rphc-chat-item');
+  if (first) openChat(first.getAttribute('data-id'));
+})();
+</script>
+{% endblock %}

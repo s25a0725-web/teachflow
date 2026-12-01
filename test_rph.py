@@ -38,7 +38,7 @@ c.post("/login", data={"email": "admin@rph.com", "password": "secret123"})
 r = c.get("/rph/")
 html = r.get_data(as_text=True)
 ok("rph page renders", r.status_code == 200, r.status_code)
-ok("rph form present", "f_topic" in html and "genBtn" in html, "")
+ok("rph chat UI present", "msgInput" in html and "sendBtn" in html and "rphEditor" in html, "")
 
 # --- generate (offline fallback, since no API key) ---
 payload = {

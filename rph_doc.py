@@ -7,6 +7,7 @@ exports look consistent. Latin text uses Arial; Tamil text falls back to the
 Nirmala font when available.
 """
 import os
+from pathlib import Path
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -17,6 +18,8 @@ from reportlab.platypus import (
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
+
+from db import get_setting
 
 
 _FONTS = {}
@@ -55,6 +58,32 @@ def _register_fonts():
     return _FONTS
 
 
+def _logo_path():
+    """Raster school logo (PNG/JPG) uploaded by an admin, else None."""
+    try:
+        fname = get_setting("logo_filename")
+        if fname and fname.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+            root = Path(os.environ.get("TEACHFLOW_UPLOAD_ROOT", str(Path(__file__).resolve().parent / "uploads")))
+            p = root / "branding" / fname
+            if p.exists():
+                return str(p)
+    except Exception:
+        pass
+    return None
+
+
+def _fit(path, max_w, max_h):
+    """Aspect-fit an image within max_w x max_h (points)."""
+    try:
+        from PIL import Image as PILImage
+        with PILImage.open(path) as im:
+            w, h = im.size
+    except Exception:
+        return max_w, max_h
+    scale = min(max_w / w, max_h / h)
+    return w * scale, h * scale
+
+
 # ---- Section metadata shared by PDF/DOCX/template -------------------------
 # Each tuple: (key, "heading", kind) where kind is "text" | "list" | "steps".
 RPH_SECTIONS = [
@@ -62,12 +91,15 @@ RPH_SECTIONS = [
     ("sp", "Standard Pembelajaran (SP)", "text"),
     ("objectives", "Objektif Pembelajaran", "list"),
     ("success_criteria", "Kriteria Kejayaan", "list"),
+    ("previous_knowledge", "Pengetahuan Sedia Ada", "text"),
     ("set_induksi", "Set Induksi", "text"),
     ("activities", "Aktiviti Pengajaran dan Pembelajaran", "steps"),
     ("bbm", "Bahan Bantu Mengajar (BBM)", "list"),
     ("pak21", "PAK21", "text"),
+    ("strategies", "Strategi Pengajaran", "text"),
     ("kbat", "KBAT", "text"),
     ("emk", "EMK", "list"),
+    ("values", "Nilai Murni", "text"),
     ("pbd", "Pentaksiran (PBD)", "text"),
     ("remedial", "Pemulihan", "text"),
     ("enrichment", "Pengayaan", "text"),
@@ -77,6 +109,7 @@ RPH_SECTIONS = [
 META_FIELDS = [
     ("subject", "Mata Pelajaran"),
     ("class", "Kelas"),
+    ("sub_topic", "Subtajuk"),
     ("date", "Tarikh"),
     ("day", "Hari"),
     ("duration", "Masa"),
@@ -144,6 +177,60 @@ def _cell(txt, style):
     return Paragraph(_esc(txt), style)
 
 
+def _step_detail(s):
+    """Render a step's detail cell with optional Guru/Murid split (HTML)."""
+    lines = []
+    if s.get("teacher"):
+        lines.append("<b>Guru:</b> " + _esc(s.get("teacher")))
+    if s.get("student"):
+        lines.append("<b>Murid:</b> " + _esc(s.get("student")))
+    if s.get("detail"):
+        lines.append(_esc(s.get("detail")))
+    return "<br/>".join(lines) if lines else ""
+
+
+def _signature_block_pdf(story, st, sigs):
+    """Append a Guru / Pengetua signature block to the PDF story."""
+    if not sigs:
+        return
+    from reportlab.platypus import Image as RLImage
+    story.append(Spacer(1, 10))
+    story.append(Paragraph("Pengesahan dan Tandatangan", st["h"]))
+    teacher = [s for s in sigs if s["role"] == "teacher"]
+    approver = [s for s in sigs if s["role"] == "approver"]
+
+    def cell(entries):
+        flow = []
+        e = entries[-1] if entries else None
+        if e and e.get("file"):
+            try:
+                lw, lh = _fit(e["file"], 44 * mm, 16 * mm)
+                flow.append(RLImage(e["file"], width=lw, height=lh, hAlign="CENTER"))
+                flow.append(Spacer(1, 2))
+            except Exception:
+                flow.append(Paragraph("&nbsp;", st["cell"]))
+        else:
+            flow.append(Paragraph("&nbsp;", st["cell"]))
+        flow.append(Paragraph(_esc(e.get("name") if e else ""), st["cell"]))
+        flow.append(Paragraph(_esc(e.get("signed_at") if e else ""), st["cell"]))
+        return flow
+
+    tbl = Table([
+        [Paragraph("Guru", st["cellb"]), Paragraph("Pengetua / Penyelia", st["cellb"])],
+        [cell(teacher), cell(approver)],
+    ], colWidths=[85 * mm, 85 * mm])
+    tbl.setStyle(TableStyle([
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+        ("TOPPADDING", (0, 0), (-1, 0), 8),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
+        ("TOPPADDING", (0, 1), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 1), (-1, -1), 8),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.5, colors.HexColor("#cbd5e1")),
+    ]))
+    story.append(tbl)
+
+
 def build_rph_pdf(rph, out_path):
     fonts = _register_fonts()
     body, bold = fonts["body"], fonts["bold"]
@@ -158,10 +245,17 @@ def build_rph_pdf(rph, out_path):
         title=title, author=rph.get("teacher", ""),
     )
 
-    story = [Paragraph(_esc(school), st["subtitle"]),
-             Paragraph(doc_title, st["title"]),
-             Paragraph(_esc(title), st["subtitle"]),
-             Spacer(1, 4)]
+    story = []
+    logo = _logo_path()
+    if logo:
+        from reportlab.platypus import Image as RLImage
+        lw, lh = _fit(logo, 24 * mm, 24 * mm)
+        story.append(RLImage(logo, width=lw, height=lh, hAlign="CENTER"))
+        story.append(Spacer(1, 4))
+    story += [Paragraph(_esc(school), st["subtitle"]),
+              Paragraph(doc_title, st["title"]),
+              Paragraph(_esc(title), st["subtitle"]),
+              Spacer(1, 4)]
 
     # --- Info table ---
     meta_rows = [[_cell("Maklumat Pelajaran", st["cellb"]), _cell("", st["cell"])]]
@@ -200,7 +294,7 @@ def build_rph_pdf(rph, out_path):
                 if isinstance(s, dict):
                     rows.append([_cell(s.get("step", ""), st["cell"]),
                                  _cell(s.get("time", ""), st["cell"]),
-                                 _cell(s.get("detail", ""), st["cell"])])
+                                 Paragraph(_step_detail(s), st["cell"])])
                 else:
                     rows.append([_cell("", st["cell"]), _cell("", st["cell"]), _cell(str(s), st["cell"])])
             if len(rows) == 1:
@@ -220,6 +314,8 @@ def build_rph_pdf(rph, out_path):
             val = rph.get(key) or ""
             story.append(Paragraph(_esc(val) if val else "—", st["body"]))
 
+    _signature_block_pdf(story, st, rph.get("signatures"))
+
     doc.build(story, canvasmaker=lambda *a, **kw: _NumberedCanvas(
         *a, school=school, doc_title=doc_title, **kw))
     return out_path
@@ -234,6 +330,60 @@ def _docx_set_cell(cell, text, bold=False, size=10):
     run = p.add_run(str(text or ""))
     run.bold = bold
     run.font.size = size
+
+
+def _docx_set_step_detail(cell, s):
+    cell.text = ""
+    p = cell.paragraphs[0]
+    parts = []
+    if s.get("teacher"):
+        parts.append(("Guru: ", s.get("teacher")))
+    if s.get("student"):
+        parts.append(("Murid: ", s.get("student")))
+    if s.get("detail"):
+        parts.append(("", s.get("detail")))
+    if not parts:
+        parts = [("", "")]
+    for i, (label, text) in enumerate(parts):
+        if i > 0:
+            p.add_run().add_break()
+        if label:
+            r = p.add_run(label)
+            r.bold = True
+            r.font.size = 10
+        r = p.add_run(str(text or ""))
+        r.font.size = 10
+
+
+def _signature_block_docx(doc, sigs):
+    if not sigs:
+        return
+    from docx.shared import Pt, Cm
+    doc.add_heading("Pengesahan dan Tandatangan", level=1)
+    teacher = [s for s in sigs if s["role"] == "teacher"]
+    approver = [s for s in sigs if s["role"] == "approver"]
+    tbl = doc.add_table(rows=2, cols=2)
+    tbl.style = "Table Grid"
+    _docx_set_cell(tbl.rows[0].cells[0], "Guru", bold=True)
+    _docx_set_cell(tbl.rows[0].cells[1], "Pengetua / Penyelia", bold=True)
+
+    def fill(cell, entries):
+        e = entries[-1] if entries else None
+        p = cell.paragraphs[0]
+        if e and e.get("file"):
+            try:
+                p.add_run().add_picture(e["file"], width=Cm(3.0))
+            except Exception:
+                pass
+        p2 = cell.add_paragraph()
+        r = p2.add_run(e.get("name") if e else "")
+        r.font.size = Pt(10)
+        p3 = cell.add_paragraph()
+        r2 = p3.add_run(e.get("signed_at") if e else "")
+        r2.font.size = Pt(8)
+
+    fill(tbl.rows[1].cells[0], teacher)
+    fill(tbl.rows[1].cells[1], approver)
 
 
 def _docx_shade(cell, hex_color):
@@ -275,6 +425,11 @@ def build_rph_docx(rph, out_path):
     header = section.header
     hp = header.paragraphs[0]
     hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    logo = _logo_path()
+    if logo:
+        lr = hp.add_run()
+        lr.add_picture(logo, width=Cm(1.8))
+        hp.add_run().add_break()
     hr = hp.add_run(rph.get("school") or "")
     hr.font.size = Pt(8)
     hr.font.color.rgb = RGBColor(0x64, 0x74, 0x8b)
@@ -327,18 +482,22 @@ def build_rph_docx(rph, out_path):
             for c in hdr:
                 _docx_shade(c, "EEF2FF")
             for s in steps:
-                if isinstance(s, dict):
-                    vals = (s.get("step", ""), s.get("time", ""), s.get("detail", ""))
-                else:
-                    vals = ("", "", str(s))
                 cells = at.add_row().cells
-                for c, v in zip(cells, vals):
-                    _docx_set_cell(c, v)
+                if isinstance(s, dict):
+                    _docx_set_cell(cells[0], s.get("step", ""))
+                    _docx_set_cell(cells[1], s.get("time", ""))
+                    _docx_set_step_detail(cells[2], s)
+                else:
+                    _docx_set_cell(cells[0], "")
+                    _docx_set_cell(cells[1], "")
+                    _docx_set_cell(cells[2], str(s))
             if len(steps) == 0:
                 cells = at.add_row().cells
                 _docx_set_cell(cells[2], "—")
         else:
             doc.add_paragraph(rph.get(key) or "—")
+
+    _signature_block_docx(doc, rph.get("signatures"))
 
     doc.save(str(out_path))
     return out_path

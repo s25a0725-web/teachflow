@@ -524,6 +524,53 @@ CREATE TABLE IF NOT EXISTS studyspace_tracks (
     filename TEXT NOT NULL,
     created_at TEXT DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS rph_chats (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    teacher_id INTEGER NOT NULL,
+    title TEXT DEFAULT 'RPH Baharu',
+    rph_json TEXT,
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS rph_chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS rph_curriculum_chunks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    teacher_id INTEGER NOT NULL,
+    source_name TEXT,
+    page INTEGER,
+    idx INTEGER,
+    text TEXT,
+    vec TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS rph_signatures (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    document_id INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    signer_id INTEGER NOT NULL,
+    signer_name TEXT,
+    signer_email TEXT,
+    signature_file TEXT,
+    sign_type TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS rph_images (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    teacher_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    created_at TEXT DEFAULT (datetime('now'))
+);
 """
 
 
@@ -593,6 +640,10 @@ def init_db():
     chk_cols = {r[1] for r in conn.execute("PRAGMA table_info(chunks)").fetchall()}
     if "vec" not in chk_cols:
         conn.execute("ALTER TABLE chunks ADD COLUMN vec TEXT")
+    rdoc_cols = {r[1] for r in conn.execute("PRAGMA table_info(rph_documents)").fetchall()}
+    for col, typ in [("status", "TEXT DEFAULT 'draft'"), ("version", "INTEGER DEFAULT 1"), ("signed_at", "TEXT")]:
+        if col not in rdoc_cols:
+            conn.execute(f"ALTER TABLE rph_documents ADD COLUMN {col} {typ}")
     conn.commit()
     conn.close()
 
